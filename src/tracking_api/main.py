@@ -1,5 +1,5 @@
 
-from fastapi import FastAPI,status
+from fastapi import FastAPI, status
 from tracking_api.models import OrderCreate
 
 app = FastAPI(
@@ -9,6 +9,7 @@ app = FastAPI(
 )
 
 
+@app.get("/health")
 @app.get("/home")
 def health_check():
     return {
@@ -17,7 +18,6 @@ def health_check():
     }
 
 
-@app.post("/v1/orders",status_code=status.HTTP_201_CREATED)
+@app.post("/v1/orders", status_code=status.HTTP_201_CREATED)
 def create_order(order: OrderCreate):
     return order
-
