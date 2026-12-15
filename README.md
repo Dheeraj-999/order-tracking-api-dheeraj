@@ -213,3 +213,49 @@ Never commit `.env` or actual API keys and webhook secrets to GitHub. Use `.env.
 ### Current Limitation
 
 Configuration for courier timeout and webhook authentication is prepared for future courier integration and webhook implementation.
+
+---
+
+# M5 – Unified Error Handling
+
+## Overview
+
+Implemented centralized exception handling in the FastAPI Order Tracking API. All errors follow a consistent JSON response format with a unique request ID.
+
+## Features
+
+- **Custom Exceptions:** Created `OrderNotFound` and `InvalidOrderState` domain exceptions.
+- **Request ID Middleware:** Generates a unique request ID for every incoming request.
+- **Common Error Response:** Created a reusable function to generate standardized JSON error responses.
+- **Custom Exception Handlers:** Handles order not found and invalid order state exceptions.
+- **Validation Error Handling:** Converts Pydantic validation errors into a consistent response with field-level details.
+- **HTTP Exception Handling:** Standardizes HTTP errors such as 401, 403, 404 and 409.
+- **Unexpected Error Handling:** Handles unexpected exceptions and logs detailed stack traces on the server without exposing internal details to clients.
+
+## Error Response Examples
+
+### 1. Validation Error – 422
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed",
+    "details": [
+      {
+        "field": "phone",
+        "issue": "String should match pattern"
+      }
+    ],
+    "request_id": "req-7f3a91"
+  }
+}
+```
+
+### 2. Order Not Found – 404
+
+```json
+{
+  "error": {
+    "code
+```
