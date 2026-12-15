@@ -144,3 +144,72 @@ http://127.0.0.1:8000/docs
 ### Note
 
 Order data is stored in memory. Data will be lost when the application restarts. Persistent database storage will be introduced in a later milestone.
+
+---
+
+# Order Tracking API
+
+A REST API built using Python and FastAPI to manage customer orders.
+
+## M4 – Settings, Dependency Injection & API Key Security
+
+### Features
+
+- Centralized configuration using Pydantic Settings.
+- Environment variable and `.env` file support.
+- API key authentication using the `X-API-Key` header.
+- Support for multiple API keys.
+- FastAPI dependency injection using `Depends`.
+- Repository dependency injection.
+- Router-level authentication for all `/v1` endpoints.
+- Webhook secret verification dependency.
+- Configurable courier request timeout.
+- Protected configuration and secrets using `.gitignore`.
+
+### Environment Configuration
+
+Create a `.env` file in the project root:
+
+```env
+API_KEYS=["key-123","key-456"]
+COURIER_TIMEOUT_SECONDS=10
+WEBHOOK_SECRET=your-webhook-secret
+```
+
+### API Authentication
+
+All `/v1` endpoints require a valid `X-API-Key` header.
+
+| Request         | Expected response   |
+| --------------- | ------------------- |
+| Missing API key | 401 Unauthorized    |
+| Invalid API key | 401 Unauthorized    |
+| Valid API key   | Successful response |
+
+### Technologies
+
+- Python
+- FastAPI
+- Pydantic
+- Pydantic Settings
+- Uvicorn
+- uv
+
+### Run Locally
+
+```bash
+uv sync
+uv run uvicorn tracking_api.main:app --reload
+```
+
+Swagger documentation:
+
+`http://127.0.0.1:8000/docs`
+
+### Security Note
+
+Never commit `.env` or actual API keys and webhook secrets to GitHub. Use `.env.example` with placeholder values when sharing the project.
+
+### Current Limitation
+
+Configuration for courier timeout and webhook authentication is prepared for future courier integration and webhook implementation.
