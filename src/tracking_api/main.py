@@ -1,19 +1,62 @@
 
-from fastapi import APIRouter, FastAPI, HTTPException, Query, status
+import uuid
+from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, status
+from tracking_api.error_handlers import build_error_response
+from tracking_api.exceptions import OrderNotFound,InvalidOrderState
 from tracking_api.models import OrderCreate
 from fastapi import Depends
 from tracking_api.dependencies import get_order_repository
 from tracking_api.repository import OrderRepository
 from tracking_api.dependencies import verify_api_key
+from fastapi.exceptions import RequestValidationError
+from tracking_api.error_handlers import (
+    order_not_found_handler,
+    invalid_order_state_handler,
+    validation_exception_handler,
+    http_exception_handler,
+    unexpected_exception_handler,
+)
 
 app = FastAPI()
+
+#FastAPI knows which handler to use for each exception.
+app.add_exception_handler(OrderNotFound, order_not_found_handler)
+app.add_exception_handler(InvalidOrderState, invalid_order_state_handler)
+app.add_exception_handler(RequestValidationError, validation_exception_handler)
+app.add_exception_handler(HTTPException, http_exception_handler)
+app.add_exception_handler(Exception, unexpected_exception_handler)
+
+
+
+#tells fastapi to use the build_error_response function to handle OrderNotFound exceptions and return a structured error response with a 404 status code.
+#registered FastAPI handler for OrderNotFound
+@app.exception_handler(OrderNotFound)
+async def order_not_found_handler(request: Request, exc: OrderNotFound):
+    return build_error_response(
+        request=request,
+        code="ORDER_NOT_FOUND",
+        message=str(exc),
+        status_code=404
+    )
+
+#every incoming request gets a unique ID, which we can include in error responses and logs.
+@app.middleware("http")
+async def add_request_id(request: Request, call_next): #passes the request to api endpoints
+    request_id = f"req-{uuid.uuid4().hex[:6]}"
+
+    request.state.request_id = request_id #This stores the ID inside the current request.
+
+    response = await call_next(request) #forwards the request to the next step
+    response.headers["X-Request-ID"] = request_id
+
+    return response
 
 router = APIRouter(
     prefix="/v1",
     dependencies=[Depends(verify_api_key)]
 )
 
-
+#home page with no authenticstion required
 @app.get("/health")
 @app.get("/home")
 def health_check():
@@ -29,6 +72,7 @@ def create_order(
     repository: OrderRepository = Depends(get_order_repository)
 ):
     return repository.create(order)
+
 
 #get all orders with optional filtering by status and pagination
 @router.get("/orders")
@@ -56,39 +100,21 @@ def cancel_order(order_id: str,
                  repository: OrderRepository = Depends(get_order_repository)):
 
 
-    try:
-            cancelled = repository.cancel(order_id)
-
-            if not cancelled:
-                raise HTTPException(
-                    status_code=404,
-                    detail="Order not found"
-                )
-
-    except ValueError as exc:
-            raise HTTPException(
-                status_code=409,
-                detail=str(exc)
-            )
+    order = repository.cancel(order_id)
 
     return {
         "message": "Order cancelled successfully",
-        "order_id": order_id
+        "order_id": order_id,
+        "status": order["status"]
     }
+
 
 #fetching order details by order_id
 @router.get("/orders/{order_id}")
 def get_order(order_id: str,
               repository: OrderRepository = Depends(get_order_repository)):
 
-    order = repository.get(order_id)
-
-    if order is None:
-        raise HTTPException(
-            status_code=404,
-            detail="Order not found"
-        )
-
-    return order
+    return repository.get(order_id)
 
 app.include_router(router)
+

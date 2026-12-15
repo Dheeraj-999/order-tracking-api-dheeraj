@@ -1,7 +1,8 @@
 from decimal import Decimal
-
+import uuid
+from fastapi import Request
 from tracking_api.models import OrderCreate
-
+from tracking_api.exceptions import OrderNotFound, InvalidOrderState
 
 class OrderRepository:
 
@@ -39,7 +40,12 @@ class OrderRepository:
         return order_record
 
     def get(self, order_id: str) -> dict | None:
-        return self.orders.get(order_id)
+        order = self.orders.get(order_id)
+
+        if order is None:
+            raise OrderNotFound(order_id)
+
+        return order
 
     def list(
         self,
@@ -66,14 +72,14 @@ class OrderRepository:
         order = self.orders.get(order_id)
 
         if order is None:
-            return False
+            raise OrderNotFound(order_id)
 
         if order["shipment_status"] == "IN_TRANSIT":
-            raise ValueError("Cannot cancel an order already in transit")
+            raise InvalidOrderState("Cannot cancel an order already in transit")
 
         order["status"] = "CANCELLED"
 
-        return True
+        return order
 
 
 order_repository = OrderRepository()

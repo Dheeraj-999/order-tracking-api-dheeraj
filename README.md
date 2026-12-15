@@ -213,3 +213,94 @@ Never commit `.env` or actual API keys and webhook secrets to GitHub. Use `.env.
 ### Current Limitation
 
 Configuration for courier timeout and webhook authentication is prepared for future courier integration and webhook implementation.
+
+---
+
+# M5 – Unified Error Handling
+
+## Overview
+
+Implemented centralized exception handling in the FastAPI Order Tracking API. All errors follow a consistent JSON response format with a unique request ID.
+
+## Features
+
+- **Custom Exceptions:** Created `OrderNotFound` and `InvalidOrderState` domain exceptions.
+- **Request ID Middleware:** Generates a unique request ID for every incoming request.
+- **Common Error Response:** Created a reusable function to generate standardized JSON error responses.
+- **Custom Exception Handlers:** Handles order not found and invalid order state exceptions.
+- **Validation Error Handling:** Converts Pydantic validation errors into a consistent response with field-level details.
+- **HTTP Exception Handling:** Standardizes HTTP errors such as 401, 403, 404 and 409.
+- **Unexpected Error Handling:** Handles unexpected exceptions and logs detailed stack traces on the server without exposing internal details to clients.
+
+## Error Response Examples
+
+### 1. Validation Error – 422
+
+```json
+{
+  "error": {
+    "code": "VALIDATION_ERROR",
+    "message": "Request validation failed",
+    "details": [
+      {
+        "field": "phone",
+        "issue": "String should match pattern"
+      }
+    ],
+    "request_id": "req-7f3a91"
+  }
+}
+```
+
+### 2. Order Not Found – 404
+
+```json
+{
+  "error": {
+    "code": "ORDER_NOT_FOUND",
+    "message": "Order ORD-9999 not found",
+    "request_id": "req-81bc02"
+  }
+}
+```
+
+### 3. Invalid Order State – 409
+
+```json
+{
+  "error": {
+    "code": "INVALID_ORDER_STATE",
+    "message": "Cannot cancel an order already in transit",
+    "request_id": "req-81bc02"
+  }
+}
+```
+
+### 4. Internal Server Error – 500
+
+```json
+{
+  "error": {
+    "code": "INTERNAL",
+    "message": "Internal server error",
+    "request_id": "req-c19d44"
+  }
+}
+```
+
+## Technologies Used
+
+- Python
+- FastAPI
+- Pydantic
+- Uvicorn
+- UUID
+- Python Logging
+
+## Learning Outcomes
+
+- Understanding custom domain exceptions.
+- Implementing centralized exception handling.
+- Understanding FastAPI exception handlers and middleware.
+- Generating and tracking request IDs.
+- Separating internal error logging from client-facing error responses.
