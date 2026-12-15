@@ -94,6 +94,7 @@ async def unexpected_exception_handler(request: Request, exc: Exception):
         status_code=500
     )
 
+#for handling HTTP exceptions and returning a structured error response with the appropriate status code.
 async def http_exception_handler(request: Request, exc: HTTPException):
     status_codes = {
         401: "UNAUTHORIZED",

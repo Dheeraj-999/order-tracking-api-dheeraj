@@ -257,5 +257,50 @@ Implemented centralized exception handling in the FastAPI Order Tracking API. Al
 ```json
 {
   "error": {
-    "code
+    "code": "ORDER_NOT_FOUND",
+    "message": "Order ORD-9999 not found",
+    "request_id": "req-81bc02"
+  }
+}
 ```
+
+### 3. Invalid Order State – 409
+
+```json
+{
+  "error": {
+    "code": "INVALID_ORDER_STATE",
+    "message": "Cannot cancel an order already in transit",
+    "request_id": "req-81bc02"
+  }
+}
+```
+
+### 4. Internal Server Error – 500
+
+```json
+{
+  "error": {
+    "code": "INTERNAL",
+    "message": "Internal server error",
+    "request_id": "req-c19d44"
+  }
+}
+```
+
+## Technologies Used
+
+- Python
+- FastAPI
+- Pydantic
+- Uvicorn
+- UUID
+- Python Logging
+
+## Learning Outcomes
+
+- Understanding custom domain exceptions.
+- Implementing centralized exception handling.
+- Understanding FastAPI exception handlers and middleware.
+- Generating and tracking request IDs.
+- Separating internal error logging from client-facing error responses.
