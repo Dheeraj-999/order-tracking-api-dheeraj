@@ -1,12 +1,16 @@
 
-from fastapi import FastAPI, HTTPException, status
+from fastapi import APIRouter, FastAPI, HTTPException, Query, status
 from tracking_api.models import OrderCreate
-from tracking_api.repository import order_repository
+from fastapi import Depends
+from tracking_api.dependencies import get_order_repository
+from tracking_api.repository import OrderRepository
+from tracking_api.dependencies import verify_api_key
 
-app = FastAPI(
-    title="Unified Order Tracking API",
-    description="A unified API for tracking orders across multiple courier partners.",
-    version="0.1.0"
+app = FastAPI()
+
+router = APIRouter(
+    prefix="/v1",
+    dependencies=[Depends(verify_api_key)]
 )
 
 
@@ -18,22 +22,23 @@ def health_check():
         "version": "0.1.0",
     }
 
-
-@app.post("/v1/orders",status_code=status.HTTP_201_CREATED)
-def create_order(order: OrderCreate):
-
-    created_order = order_repository.create(order)
-    return created_order
-
+#fast api endpoint to create a new order using dependency injection to get the order repository instance
+@router.post("/orders", status_code=201)
+def create_order(
+    order: OrderCreate,
+    repository: OrderRepository = Depends(get_order_repository)
+):
+    return repository.create(order)
 
 #get all orders with optional filtering by status and pagination
-@app.get("/v1/orders")
+@router.get("/orders")
 def get_orders(
     status: str | None = None,
-    limit: int = 10,
-    offset: int = 0   #how many records to skip for pagination
+    limit: int = Query(default=10, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),  #how many records to skip for pagination,
+    repository: OrderRepository = Depends(get_order_repository)
 ):
-    orders, total_count = order_repository.list(
+    orders, total_count = repository.list(
         status=status,
         limit=limit,
         offset=offset
@@ -46,13 +51,13 @@ def get_orders(
 
 
 
-@app.delete("/v1/orders/{order_id}")
-def cancel_order(order_id: str):
+@router.delete("/orders/{order_id}")
+def cancel_order(order_id: str,
+                 repository: OrderRepository = Depends(get_order_repository)):
 
-    cancelled = order_repository.cancel(order_id)
 
     try:
-            cancelled = order_repository.cancel(order_id)
+            cancelled = repository.cancel(order_id)
 
             if not cancelled:
                 raise HTTPException(
@@ -72,10 +77,11 @@ def cancel_order(order_id: str):
     }
 
 #fetching order details by order_id
-@app.get("/v1/orders/{order_id}")
-def get_order(order_id: str):
+@router.get("/orders/{order_id}")
+def get_order(order_id: str,
+              repository: OrderRepository = Depends(get_order_repository)):
 
-    order = order_repository.get(order_id)
+    order = repository.get(order_id)
 
     if order is None:
         raise HTTPException(
@@ -84,3 +90,5 @@ def get_order(order_id: str):
         )
 
     return order
+
+app.include_router(router)
