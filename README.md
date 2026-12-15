@@ -93,3 +93,54 @@ Used Pydantic's `@model_validator(mode="after")` to implement cross-field paymen
 - Automatic request validation in FastAPI.
 
 **Status:** M2 Completed
+
+# Order Tracking API
+
+A REST API built using **Python and FastAPI** to manage customer orders. This project covers request validation, order creation, retrieval, listing, cancellation, and in-memory data storage.
+
+## M3 – CRUD Operations & In-Memory Repository
+
+### Features
+
+- Create a new order using POST.
+- Retrieve an order by its ID.
+- Retrieve all orders.
+- Filter orders by status.
+- Support pagination using `limit` and `offset`.
+- Cancel an order using DELETE.
+- Return appropriate HTTP errors for missing orders and invalid cancellation requests.
+- Store order records in an in-memory Python dictionary.
+
+### API Endpoints
+
+| Method | Endpoint                | Description        |
+| ------ | ----------------------- | ------------------ |
+| POST   | `/v1/orders`            | Create an order    |
+| GET    | `/v1/orders`            | Get all orders     |
+| GET    | `/v1/orders/{order_id}` | Get an order by ID |
+| DELETE | `/v1/orders/{order_id}` | Cancel an order    |
+
+### Technologies
+
+- Python
+- FastAPI
+- Pydantic
+- Uvicorn
+- uv
+
+### Run Locally
+
+```bash
+uv sync
+uv run uvicorn tracking_api.main:app --reload
+```
+
+Open Swagger documentation:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+### Note
+
+Order data is stored in memory. Data will be lost when the application restarts. Persistent database storage will be introduced in a later milestone.

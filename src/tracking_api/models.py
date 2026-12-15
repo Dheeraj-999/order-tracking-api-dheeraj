@@ -48,3 +48,7 @@ class OrderCreate(BaseModel):
 
         return self
 
+class OrderResponse(BaseModel):
+    order_id: str
+    status: str
+    total: Decimal
