@@ -304,3 +304,71 @@ Implemented centralized exception handling in the FastAPI Order Tracking API. Al
 - Understanding FastAPI exception handlers and middleware.
 - Generating and tracking request IDs.
 - Separating internal error logging from client-facing error responses.
+
+---
+
+# M6 – Async Courier Tracking with Partial Results
+
+## Overview
+
+Implemented asynchronous courier tracking to fetch shipment updates from multiple courier providers concurrently using Python `asyncio` and `httpx`.
+
+## Features
+
+- Fetch tracking information from multiple courier providers concurrently.
+- Use `asyncio.gather()` with `return_exceptions=True` to handle individual courier failures.
+- Apply a 2-second timeout per courier using `asyncio.wait_for()`.
+- Limit concurrent requests using `asyncio.Semaphore`.
+- Return successful tracking results and failed courier details separately.
+- Indicate partial responses using the `partial` field and `X-Partial-Result` HTTP header.
+- Reuse a shared `httpx.AsyncClient` through FastAPI lifespan management.
+
+## Courier Providers
+
+- Swiftkart
+- Dashline
+- Bluepost
+
+_Note: Courier responses are simulated for this milestone._
+
+## API Endpoint
+
+`GET /v1/orders/{order_id}/tracking`
+
+Requires a valid `X-API-Key` header.
+
+## Sample Response
+
+```json
+{
+  "order_id": "ORD-1001",
+  "results": [
+    {
+      "courier": "swiftkart",
+      "status": "IN_TRANSIT"
+    },
+    {
+      "courier": "bluepost",
+      "status": "DELIVERED"
+    }
+  ],
+  "errors": [
+    {
+      "courier": "dashline",
+      "reason": "timeout after 2.0s"
+    }
+  ],
+  "partial": true
+}
+```
+
+## Technologies
+
+- Python
+- FastAPI
+- HTTPX
+- Asyncio
+
+## Key Concepts
+
+Asynchronous programming, concurrent execution, timeout handling, semaphore-based concurrency control, exception handling, and partial-result responses.
