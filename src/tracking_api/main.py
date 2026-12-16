@@ -1,10 +1,19 @@
 
 import uuid
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, status
+from uvicorn import lifespan
 from tracking_api.error_handlers import build_error_response
 from tracking_api.exceptions import OrderNotFound,InvalidOrderState
 from tracking_api.models import OrderCreate
 from fastapi import Depends
+from contextlib import asynccontextmanager
+from tracking_api.courier_service import (
+    get_all_courier_tracking,
+    mock_courier_api
+)
+import httpx
+from fastapi import Response
+from tracking_api.courier_service import get_all_courier_tracking
 from tracking_api.dependencies import get_order_repository
 from tracking_api.repository import OrderRepository
 from tracking_api.dependencies import verify_api_key
@@ -17,7 +26,17 @@ from tracking_api.error_handlers import (
     unexpected_exception_handler,
 )
 
-app = FastAPI()
+
+#creates one shared asynchronous HTTP client when FastAPI starts...
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    transport = httpx.MockTransport(mock_courier_api)
+
+    async with httpx.AsyncClient(transport=transport) as client:
+        app.state.http_client = client
+        yield
+
+app = FastAPI(lifespan=lifespan)
 
 #FastAPI knows which handler to use for each exception.
 app.add_exception_handler(OrderNotFound, order_not_found_handler)
@@ -116,5 +135,28 @@ def get_order(order_id: str,
 
     return repository.get(order_id)
 
-app.include_router(router)
 
+
+@router.get("/orders/{order_id}/tracking")
+async def get_order_tracking(
+    order_id: str,
+    request: Request,
+    response: Response,
+    repository: OrderRepository = Depends(get_order_repository)
+):
+    repository.get(order_id)
+
+    client = request.app.state.http_client
+
+    tracking_data = await get_all_courier_tracking(
+        client,
+        order_id
+    )
+
+    if tracking_data["partial"]:
+        response.headers["X-Partial-Result"] = "true"
+
+    return tracking_data
+
+
+app.include_router(router)
