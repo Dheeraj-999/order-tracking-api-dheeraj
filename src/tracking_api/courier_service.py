@@ -44,7 +44,7 @@ async def fetch_courier_tracking(
     order_id: str
 ):
     response = await asyncio.wait_for(
-    client.get(f"https://{courier}/tracking/{order_id}"),
+    client.get(f"http://127.0.0.1:9000/{courier}/tracking/{order_id}"),
     timeout=2.0
 )
 

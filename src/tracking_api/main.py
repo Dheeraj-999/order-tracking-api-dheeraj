@@ -1,5 +1,8 @@
 
 import uuid
+import time
+import asyncio
+import requests
 from fastapi import APIRouter, FastAPI, HTTPException, Query, Request, status
 from uvicorn import lifespan
 from tracking_api.error_handlers import build_error_response
@@ -7,10 +10,7 @@ from tracking_api.exceptions import OrderNotFound,InvalidOrderState
 from tracking_api.models import OrderCreate
 from fastapi import Depends
 from contextlib import asynccontextmanager
-from tracking_api.courier_service import (
-    get_all_courier_tracking,
-    mock_courier_api
-)
+from tracking_api.courier_service import get_all_courier_tracking
 import httpx
 from fastapi import Response
 from tracking_api.courier_service import get_all_courier_tracking
@@ -30,9 +30,8 @@ from tracking_api.error_handlers import (
 #creates one shared asynchronous HTTP client when FastAPI starts...
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    transport = httpx.MockTransport(mock_courier_api)
 
-    async with httpx.AsyncClient(transport=transport) as client:
+    async with httpx.AsyncClient() as client:
         app.state.http_client = client
         yield
 
@@ -80,8 +79,8 @@ router = APIRouter(
 @app.get("/home")
 def health_check():
     return {
-        "status": "ok",
-        "version": "0.1.0",
+        ## A lightweight endpoint used to measure server responsiveness.
+        "status": "healthy"
     }
 
 #fast api endpoint to create a new order using dependency injection to get the order repository instance
@@ -157,6 +156,94 @@ async def get_order_tracking(
         response.headers["X-Partial-Result"] = "true"
 
     return tracking_data
+
+
+#the blocking problem we want to demonstrate.
+@router.get("/benchmark/sync/{order_id}")
+async def benchmark_sync(order_id: str):
+    # Record the starting time to measure the API call duration.
+    start_time = time.perf_counter()
+
+    # Build the fake courier API URL.
+    url = f"http://127.0.0.1:9000/swiftkart/tracking/{order_id}"
+
+    # Make a synchronous HTTP request.
+    # IMPORTANT: requests.get() blocks the event loop until it finishes.
+    courier_response = requests.get(url, timeout=5) #send to port 9000, syn function
+
+    # Raise an error if the courier returns an unsuccessful status code.
+    courier_response.raise_for_status()
+
+    # Calculate how much time the courier request took.
+    elapsed_time = time.perf_counter() - start_time
+
+    # Return the courier data and time taken.
+    return {
+        "method": "synchronous requests",
+        "courier_data": courier_response.json(),
+        "elapsed_seconds": round(elapsed_time, 3)
+    }
+
+
+# method for using asyncio.to_thread to run the blocking requests.get() in a separate thread, preventing it from blocking the event loop.
+@router.get("/benchmark/thread/{order_id}")
+async def benchmark_thread(order_id: str):
+    # Record the starting time.
+    start_time = time.perf_counter()
+
+    # Build the fake SwiftKart API URL.
+    url = f"http://127.0.0.1:9000/swiftkart/tracking/{order_id}"
+
+    # Run the synchronous requests.get() in a separate thread.
+    # This prevents the blocking operation from blocking our event loop.
+    courier_response = await asyncio.to_thread(
+        requests.get,
+        url,
+        timeout=5
+    )
+
+    # Raise an error if the courier returns an unsuccessful response.
+    courier_response.raise_for_status()
+
+    # Calculate the total time taken.
+    elapsed_time = time.perf_counter() - start_time
+
+    # Return the courier response and execution time.
+    return {
+        "method": "requests with asyncio.to_thread",
+        "courier_data": courier_response.json(),
+        "elapsed_seconds": round(elapsed_time, 3)
+    }
+
+
+#
+@router.get("/benchmark/async/{order_id}")
+async def benchmark_async(order_id: str, request: Request):
+    # Record the starting time.
+    start_time = time.perf_counter()
+
+    # Build the fake SwiftKart API URL.
+    url = f"http://127.0.0.1:9000/swiftkart/tracking/{order_id}"
+
+    # Get the shared HTTPX client created in the application lifespan.
+    client = request.app.state.http_client
+
+    # Make a native asynchronous HTTP request.
+    # Unlike requests.get(), this does not block the event loop while waiting.
+    courier_response = await client.get(url, timeout=5.0)
+
+    # Raise an error if the courier returns an unsuccessful response.
+    courier_response.raise_for_status()
+
+    # Calculate the total time taken.
+    elapsed_time = time.perf_counter() - start_time
+
+    # Return the courier response and execution time.
+    return {
+        "method": "httpx.AsyncClient",
+        "courier_data": courier_response.json(),
+        "elapsed_seconds": round(elapsed_time, 3)
+    }
 
 
 app.include_router(router)

@@ -372,3 +372,199 @@ Requires a valid `X-API-Key` header.
 ## Key Concepts
 
 Asynchronous programming, concurrent execution, timeout handling, semaphore-based concurrency control, exception handling, and partial-result responses.
+
+---
+
+# Order Tracking API – M7: Fake Couriers & Blocking Trap
+
+## Overview
+
+M7 demonstrates the difference between synchronous blocking HTTP requests, running blocking requests in a separate thread, and native asynchronous HTTP requests.
+
+We use a fake courier server to simulate external courier APIs and benchmark how each approach affects the responsiveness of our main FastAPI application.
+
+## Technologies Used
+
+- Python
+- FastAPI
+- HTTPX
+- Requests
+- asyncio
+- asyncio.to_thread()
+- Uvicorn
+
+## Project Structure
+
+```text
+order-tracking-api-dheeraj/
+│
+├── fake_couriers/
+│   ├── __init__.py
+│   └── app.py
+│
+├── src/
+│   └── tracking_api/
+│       ├── main.py
+│       └── ...
+│
+├── benchmark_m7.py
+├── .env
+├── .env.example
+└── README.md
+```
+
+## 1. Fake Courier Server
+
+The fake courier server simulates three external courier services:
+
+- SwiftKart
+- DashLine
+- BluePost
+
+Each courier endpoint returns tracking information after a configurable delay.
+
+### Environment variables
+
+```powershell
+# Set the simulated courier response delay to 0.6 seconds.
+$env:COURIER_DELAY_SECONDS="0.6"
+
+# Set failure probability to zero for successful benchmark runs.
+$env:COURIER_FAILURE_RATE="0.0"
+```
+
+### Run the fake courier server
+
+Open Terminal 1:
+
+```powershell
+# Start the fake courier server on port 9000.
+uv run uvicorn fake_couriers.app:app --reload --port 9000
+```
+
+Swagger URL:
+
+`http://127.0.0.1:9000/docs`
+
+Health endpoint:
+
+`http://127.0.0.1:9000/health`
+
+Example tracking endpoint:
+
+`http://127.0.0.1:9000/swiftkart/tracking/ORD-1001`
+
+## 2. Main FastAPI Server
+
+Open Terminal 2:
+
+```powershell
+# Start the main Order Tracking API on port 8000.
+uv run uvicorn tracking_api.main:app --reload
+```
+
+Swagger URL:
+
+`http://127.0.0.1:8000/docs`
+
+Health endpoint:
+
+`http://127.0.0.1:8000/health`
+
+The main API communicates with the fake courier server running on port 9000.
+
+## 3. Benchmark Execution
+
+The benchmark script sends 20 tracking requests concurrently and monitors the `/health` endpoint while those requests are running.
+
+It compares three approaches:
+
+### A. Synchronous Requests
+
+Endpoint:
+
+`GET /v1/benchmark/sync/{order_id}`
+
+Uses `requests.get()` directly inside an `async def` route.
+
+The synchronous request blocks the event loop until the HTTP response arrives.
+
+### B. Requests with asyncio.to_thread()
+
+Endpoint:
+
+`GET /v1/benchmark/thread/{order_id}`
+
+Uses `asyncio.to_thread()` to execute the blocking `requests.get()` call in a separate worker thread.
+
+This prevents the blocking HTTP operation from blocking the event loop.
+
+### C. HTTPX AsyncClient
+
+Endpoint:
+
+`GET /v1/benchmark/async/{order_id}`
+
+Uses the shared `httpx.AsyncClient` created in the application's lifespan.
+
+This performs native asynchronous HTTP I/O without blocking the event loop while waiting for the network response.
+
+## 4. Run the Benchmark
+
+Before running the benchmark, make sure:
+
+1. The fake courier server is running on port 9000.
+2. The main FastAPI server is running on port 8000.
+3. A valid API key is configured in `benchmark_m7.py` for the protected `/v1` endpoints.
+
+Open Terminal 3:
+
+```powershell
+# Run all three benchmark approaches.
+uv run python benchmark_m7.py
+```
+
+The script automatically tests:
+
+- Sync approach
+- Thread approach
+- Async approach
+
+For each approach, it displays:
+
+- Number of tracking requests
+- Total execution time
+- Number of successful health samples
+- Health endpoint P95 latency
+
+## 5. Benchmark Results
+
+Observed results from my local machine:
+
+| Metric            |               Sync |    Thread |     Async |
+| ----------------- | -----------------: | --------: | --------: |
+| Tracking requests |                 20 |        20 |        20 |
+| Total time        |         12.585 sec | 0.662 sec | 0.702 sec |
+| Health samples    |                  2 |        23 |        23 |
+| Health P95        | Not enough samples |  36.06 ms |  40.36 ms |
+
+_Note: Benchmark results depend on machine performance, system load, and scheduling. These are observed results, not fixed expected values._
+
+## 6. Key Observations
+
+1. Synchronous requests block the event loop, causing the 20 tracking requests to take approximately 12.585 seconds.
+2. `asyncio.to_thread()` moves blocking work to a worker thread, allowing the event loop to remain responsive.
+3. `httpx.AsyncClient` performs native asynchronous network I/O.
+4. Both Thread and Async approaches complete the 20 tracking requests in approximately 0.7 seconds.
+5. Health P95 measures the 95th percentile response latency of successful health measurements.
+6. The Sync run collected only two successful health samples, so a meaningful P95 could not be calculated.
+
+## 7. Conclusion
+
+M7 demonstrates why blocking I/O should not be performed directly inside an asynchronous FastAPI route.
+
+Using `asyncio.to_thread()` is useful when working with blocking libraries such as `requests`.
+
+Using `httpx.AsyncClient` is preferable when an asynchronous HTTP client is available because it supports native asynchronous network I/O.
+
+This helps keep the event loop responsive while multiple requests are being processed.
