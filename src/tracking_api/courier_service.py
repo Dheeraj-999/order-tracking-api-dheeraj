@@ -44,9 +44,9 @@ async def fetch_courier_tracking(
     order_id: str
 ):
     response = await asyncio.wait_for(
-    client.get(f"https://{courier}/tracking/{order_id}"),
-    timeout=2.0
-)
+        client.get(f"https://{courier}/tracking/{order_id}"),
+        timeout=2.0
+    )
 
     response.raise_for_status()
     return response.json()
@@ -81,9 +81,13 @@ async def get_all_courier_tracking(
         if isinstance(result, Exception):
             reason = (
                 "timeout after 2.0s"
-                if isinstance(result, (httpx.TimeoutException, asyncio.TimeoutError))
+                if isinstance(
+                    result,
+                    (httpx.TimeoutException, asyncio.TimeoutError)
+                )
                 else str(result)
             )
+
             errors.append({
                 "courier": courier,
                 "reason": reason
