@@ -304,3 +304,150 @@ Implemented centralized exception handling in the FastAPI Order Tracking API. Al
 - Understanding FastAPI exception handlers and middleware.
 - Generating and tracking request IDs.
 - Separating internal error logging from client-facing error responses.
+
+---
+
+## M8 – Signed Webhooks & Background Processing
+
+### Overview
+
+Implemented a secure courier webhook integration that receives shipment status updates, verifies webhook authenticity using HMAC-SHA256, and processes valid events asynchronously using FastAPI BackgroundTasks.
+
+### Features Implemented
+
+1. **Webhook Endpoint**
+   - Created `POST /v1/webhooks/courier` to receive courier shipment updates.
+   - Accepts event ID, AWB, shipment status, and event timestamp.
+
+2. **HMAC-SHA256 Signature Verification**
+   - Verifies incoming webhook requests using the `WEBHOOK_SECRET` stored in environment variables.
+   - Generates the expected signature using the raw request body.
+   - Uses `hmac.compare_digest()` for secure signature comparison.
+   - Rejects requests with missing or invalid signatures.
+
+3. **Webhook Data Validation**
+   - Created a Pydantic `WebhookEvent` model.
+   - Validates event ID, AWB, shipment status, and timestamp.
+   - Supports shipment statuses:
+     - `IN_TRANSIT`
+     - `OUT_FOR_DELIVERY`
+     - `DELIVERED`
+
+4. **Background Processing**
+   - Uses FastAPI `BackgroundTasks` to process valid webhook events.
+   - Returns HTTP `202 Accepted` without waiting for background processing to finish.
+   - Updates the order's `shipment_status` using its AWB.
+
+5. **Duplicate Event Prevention**
+   - Maintains a set of processed event IDs.
+   - Ignores events that have already been processed.
+   - Prevents duplicate shipment status updates.
+
+### Configuration
+
+Add the following variable to your `.env` file:
+
+```env
+WEBHOOK_SECRET=your-webhook-secret
+```
+
+Keep the actual secret private. Do not commit `.env` to GitHub.
+
+### API Endpoint
+
+**POST `/v1/webhooks/courier`**
+
+Headers:
+
+```text
+X-Signature: sha256=<generated-signature>
+Content-Type: application/json
+```
+
+Sample request body:
+
+```json
+{
+  "event_id": "EVENT-105",
+  "awb": "FS714967523",
+  "status": "IN_TRANSIT",
+  "occurred_at": "2026-12-17T19:00:00Z"
+}
+```
+
+Use an AWB belonging to an existing order.
+
+### Running the Application
+
+Start the FastAPI server:
+
+```powershell
+uv run uvicorn tracking_api.main:app --reload --port 8000
+```
+
+Open Swagger UI:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+### Testing
+
+Run the webhook helper script to generate the HMAC signature and send the sample webhook:
+
+```powershell
+uv run python src/tracking_api/generate_signature.py
+```
+
+The AWB in the helper's payload must match an existing order. The generated signature must correspond to the exact request body.
+
+**Expected successful response:**
+
+HTTP `202 Accepted`
+
+```json
+{
+  "accepted": true
+}
+```
+
+**Duplicate event response:**
+
+```json
+{
+  "accepted": true,
+  "duplicate": true
+}
+```
+
+**Other expected responses:**
+
+| Scenario             | HTTP Status |
+| -------------------- | ----------: |
+| Missing signature    |         401 |
+| Invalid signature    |         401 |
+| Invalid webhook data |         422 |
+| Successful webhook   |         202 |
+
+### Verify Shipment Update
+
+After sending a valid webhook, call:
+
+**GET `/v1/orders/{order_id}`**
+
+Expected field in the response:
+
+```json
+{
+  "shipment_status": "IN_TRANSIT"
+}
+```
+
+### Key Concepts Learned
+
+- HMAC-SHA256 Authentication
+- Secure Webhook Signature Verification
+- FastAPI BackgroundTasks
+- Pydantic Data Validation
+- Duplicate Event Handling
+- Asynchronous Background Processing
