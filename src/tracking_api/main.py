@@ -5,7 +5,8 @@ import time
 import asyncio
 import requests
 import httpx
-
+import logging
+from tracking_api.logging_config import configure_logging
 from contextlib import asynccontextmanager
 
 # FastAPI components for creating routes, handling requests,
@@ -60,6 +61,7 @@ from tracking_api.repository import OrderRepository
 # Import HMAC signature verification function.
 from tracking_api.webhook_security import verify_webhook_signature
 
+from tracking_api.request_context import request_id_context
 
 # Shared asynchronous HTTP client
 @asynccontextmanager
@@ -71,7 +73,14 @@ async def lifespan(app: FastAPI):
         yield
 
 
+# Configure logging with request IDs.
+configure_logging()
+
+# Create FastAPI application.
 app = FastAPI(lifespan=lifespan)
+
+# Create logger for this application module.
+logger = logging.getLogger(__name__)
 
 
 # Register unified error handlers
@@ -83,15 +92,51 @@ app.add_exception_handler(Exception, unexpected_exception_handler)
 
 
 # Request ID middleware
+
+# Request ID and processing time middleware
 @app.middleware("http")
 async def add_request_id(request: Request, call_next):
-    request_id = f"req-{uuid.uuid4().hex[:6]}"
+    # Read the request ID sent by the client, or generate a new one.
+    request_id = request.headers.get("X-Request-ID")
+
+    if not request_id:
+        request_id = f"req-{uuid.uuid4().hex[:6]}"
+
+    # Store the request ID in request state and context variable.
     request.state.request_id = request_id
+    request_id_token = request_id_context.set(request_id)
 
-    response = await call_next(request)
-    response.headers["X-Request-ID"] = request_id
+    # Start measuring request processing time.
+    start_time = time.perf_counter()
 
-    return response
+    try:
+        # Pass the request to the endpoint.
+        response = await call_next(request)
+
+        # Calculate processing time in milliseconds.
+        process_time = (time.perf_counter() - start_time) * 1000
+
+        # Add request ID and processing time to response headers.
+        response.headers["X-Request-ID"] = request_id
+        response.headers["X-Process-Time-ms"] = f"{process_time:.2f}"
+
+        # Log request details with the current request ID.
+        logger.info(
+            "%s %s %s %dms",
+            request.method,
+            request.url.path,
+            response.status_code,
+            round(process_time)
+        )
+
+        return response
+
+        return response
+
+    finally:
+        # Reset the context variable after the request finishes.
+        request_id_context.reset(request_id_token)
+
 
 
 # Protected API router
@@ -114,6 +159,11 @@ webhook_router = APIRouter(
 @app.get("/home")
 def health_check():
     return {"status": "healthy"}
+
+# Readiness endpoint to check whether the application is ready.
+@app.get("/ready")
+def readiness_check():
+    return {"status": "ready"}
 
 
 # Create order

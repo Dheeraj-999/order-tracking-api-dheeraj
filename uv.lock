@@ -43,7 +43,7 @@ wheels = [
 ]
 
 [[package]]
-<<<<<<< HEAD
+
 name = "charset-normalizer"
 version = "3.5.3"
 source = { registry = "https://pypi.org/simple" }
@@ -159,8 +159,7 @@ wheels = [
 ]
 
 [[package]]
-=======
->>>>>>> origin/main
+
 name = "click"
 version = "8.5.1"
 source = { registry = "https://pypi.org/simple" }

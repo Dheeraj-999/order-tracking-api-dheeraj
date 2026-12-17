@@ -715,3 +715,219 @@ Expected field in the response:
 - Pydantic Data Validation
 - Duplicate Event Handling
 - Asynchronous Background Processing
+
+---
+
+# M10 – Request Logging and Docker Containerization
+
+## Overview
+
+In this milestone, we implemented request logging, request ID tracking, request processing time measurement, a readiness endpoint, and Docker containerization.
+
+The application can now run inside a Docker container instead of depending only on the local Python environment.
+
+## Features Implemented
+
+- Request ID generation and tracking using `ContextVar`.
+- Request ID included in application logs.
+- `X-Request-ID` response header.
+- `X-Process-Time-ms` response header.
+- `/ready` readiness endpoint.
+- Dockerfile for containerizing the FastAPI application.
+- Non-root user for improved container security.
+- Docker image creation and container execution.
+
+## 1. Run the Application Locally
+
+Start the application using:
+
+```powershell
+uv run uvicorn tracking_api.main:app --reload --port 8000
+```
+
+Open Swagger UI:
+
+```text
+http://localhost:8000/docs
+```
+
+Readiness endpoint:
+
+```text
+http://localhost:8000/ready
+```
+
+## 2. Docker Setup
+
+Make sure Docker Desktop is installed and running.
+
+Check Docker version:
+
+```powershell
+docker --version
+```
+
+Check Docker engine:
+
+```powershell
+docker info
+```
+
+## 3. Build Docker Image
+
+Run this command from the project root directory:
+
+```powershell
+docker build -t order-tracking-api .
+```
+
+This builds a Docker image using the instructions in the Dockerfile.
+
+## 4. Create and Run Docker Container
+
+Run this command the first time:
+
+```powershell
+docker run --env-file .env -p 8000:8000 --name order-tracking-container order-tracking-api
+```
+
+Explanation:
+
+- `--env-file .env` – Passes environment variables to the container.
+- `-p 8000:8000` – Maps host port 8000 to container port 8000.
+- `--name` – Assigns a name to the container.
+- `order-tracking-api` – Specifies the Docker image.
+
+**Important:** Keep `.env` locally. Never upload it to GitHub or Docker Hub.
+
+## 5. Start an Existing Container
+
+After creating the container once, use:
+
+```powershell
+docker start order-tracking-container
+```
+
+Do not use `docker run` again for the same container name.
+
+## 6. Check Running Containers
+
+Show running containers:
+
+```powershell
+docker ps
+```
+
+Show all containers, including stopped ones:
+
+```powershell
+docker ps -a
+```
+
+## 7. View Container Logs
+
+```powershell
+docker logs order-tracking-container
+```
+
+Follow live logs:
+
+```powershell
+docker logs -f order-tracking-container
+```
+
+Request logs should include the request ID, HTTP method, endpoint, response status code, and processing time.
+
+## 8. Stop the Container
+
+```powershell
+docker stop order-tracking-container
+```
+
+Check container status:
+
+```powershell
+docker ps -a
+```
+
+A stopped container should show `Exited` status.
+
+## 9. Restart the Container
+
+```powershell
+docker start order-tracking-container
+```
+
+## 10. Access the Application
+
+Swagger UI:
+
+```text
+http://localhost:8000/docs
+```
+
+Readiness endpoint:
+
+```text
+http://localhost:8000/ready
+```
+
+## 11. Docker Image and Container Commands
+
+List Docker images:
+
+```powershell
+docker images
+```
+
+Inspect a container:
+
+```powershell
+docker inspect order-tracking-container
+```
+
+Remove a stopped container (only when needed):
+
+```powershell
+docker rm order-tracking-container
+```
+
+## 12. Important Docker Concepts
+
+| Concept          | Description                                      |
+| ---------------- | ------------------------------------------------ |
+| Dockerfile       | Contains instructions to build the image.        |
+| Docker Image     | Packaged application, runtime, and dependencies. |
+| Docker Container | Running instance created from an image.          |
+| Docker Hub       | Registry used to share Docker images.            |
+| Port Mapping     | Connects the host port to the container port.    |
+
+### Docker Workflow
+
+```text
+Dockerfile
+    |
+    v
+Docker Image
+    |
+    v
+Docker Container
+    |
+    v
+Running FastAPI Application
+```
+
+**Remember:**
+
+- `docker build` creates an image.
+- `docker run` creates and starts a new container.
+- `docker start` starts an existing stopped container.
+- `docker stop` stops a running container.
+- `docker ps` lists running containers.
+- `docker logs` displays container logs.
+
+## M10 Status
+
+**Completed:** Request Logging and Docker Containerization.
+
+The FastAPI application has been successfully built into a Docker image and executed inside a Docker container.
