@@ -9,10 +9,14 @@ class OrderRepository:
     def __init__(self):
         self.orders = {}
         self.next_order_number = 1001
+        # Store IDs of webhook events that have already been processed.
+        self.processed_event_ids: set[str]= set()
 
     def create(self, order: OrderCreate) -> dict:
         order_id = f"ORD-{self.next_order_number}"
         self.next_order_number += 1
+        # Generate a unique fake Air Waybill Number for this shipment.
+        awb = f"FS{uuid.uuid4().hex[:9].upper()}"
 
         total = sum(
             item.qty * item.unit_price
@@ -21,6 +25,7 @@ class OrderRepository:
 
         order_record = {
             "order_id": order_id,
+            "awb": awb,
             "status": "CREATED",
             "total": total,
             "customer_name": order.customer_name,
@@ -81,5 +86,51 @@ class OrderRepository:
 
         return order
 
+
+    def update_shipment_status(self, awb: str, new_status: str) -> dict:
+    # Search all stored orders to find the matching AWB.
+        for order in self.orders.values():
+
+            # Check whether this order belongs to the incoming courier shipment.
+            if order["awb"] == awb:
+
+                # Update the shipment status received from the courier.
+                order["shipment_status"] = new_status
+
+                # Return the updated order.
+                return order
+
+        # If no order has this AWB, raise an error.
+        raise OrderNotFound(awb)
+
+
+    def process_webhook_event(self, event) -> bool:
+        print("BACKGROUND TASK STARTED")
+        print("Incoming event ID:", event.event_id)
+        print("Incoming AWB:", event.awb)
+
+        # Check whether the event was already processed.
+        if event.event_id in self.processed_event_ids:
+            print("DUPLICATE EVENT")
+            return False
+
+        try:
+            # Update the shipment status.
+            updated_order = self.update_shipment_status(
+                event.awb,
+                event.status
+            )
+
+            print("ORDER UPDATED SUCCESSFULLY")
+            print("Updated order:", updated_order)
+
+            # Mark the event as processed.
+            self.processed_event_ids.add(event.event_id)
+
+            return True
+
+        except Exception as exc:
+            print("BACKGROUND TASK FAILED:", repr(exc))
+            raise
 
 order_repository = OrderRepository()

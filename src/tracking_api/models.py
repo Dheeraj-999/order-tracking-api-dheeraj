@@ -1,6 +1,6 @@
 from decimal import Decimal
 from typing import Literal
-
+from datetime import datetime
 from pydantic import BaseModel, Field, model_validator
 
 class Address(BaseModel):
@@ -52,3 +52,22 @@ class OrderResponse(BaseModel):
     order_id: str
     status: str
     total: Decimal
+
+#M8 webhook event model to validate incoming webhook payloads from courier services
+class WebhookEvent(BaseModel):
+    # Unique ID of this webhook event.
+    event_id: str = Field(min_length=1)
+
+    # Airway Bill Number identifies the shipment.
+    awb: str = Field(min_length=1)
+
+    # Only these courier statuses are accepted.
+    # Any unknown status will automatically produce HTTP 422.
+    status: Literal[
+        "IN_TRANSIT",
+        "OUT_FOR_DELIVERY",
+        "DELIVERED"
+    ]
+
+    # Date and time when the courier event occurred.
+    occurred_at: datetime

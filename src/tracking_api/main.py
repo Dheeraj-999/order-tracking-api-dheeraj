@@ -1,4 +1,5 @@
 
+# Generate a unique request ID for every incoming request.
 import uuid
 import time
 import asyncio
@@ -7,17 +8,26 @@ import httpx
 
 from contextlib import asynccontextmanager
 
+# FastAPI components for creating routes, handling requests,
+# validating headers, dependencies, and background tasks.
 from fastapi import (
     APIRouter,
+    BackgroundTasks,
+    Depends,
     FastAPI,
+    Header,
     HTTPException,
     Query,
     Request,
     Response,
-    Depends,
 )
 
 from fastapi.exceptions import RequestValidationError
+
+# Return a custom JSON response for duplicate webhook events.
+from fastapi.responses import JSONResponse
+
+from pydantic import ValidationError
 
 from tracking_api.courier_service import (
     get_all_courier_tracking,
@@ -29,6 +39,11 @@ from tracking_api.dependencies import (
     verify_api_key,
 )
 
+# Import application settings, including the webhook secret.
+from tracking_api.config import settings
+
+from tracking_api.exceptions import OrderNotFound, InvalidOrderState
+
 from tracking_api.error_handlers import (
     order_not_found_handler,
     invalid_order_state_handler,
@@ -37,9 +52,13 @@ from tracking_api.error_handlers import (
     unexpected_exception_handler,
 )
 
-from tracking_api.exceptions import OrderNotFound, InvalidOrderState
-from tracking_api.models import OrderCreate
+# Import application models.
+from tracking_api.models import OrderCreate, WebhookEvent
+
 from tracking_api.repository import OrderRepository
+
+# Import HMAC signature verification function.
+from tracking_api.webhook_security import verify_webhook_signature
 
 
 # Shared asynchronous HTTP client
@@ -79,6 +98,14 @@ async def add_request_id(request: Request, call_next):
 router = APIRouter(
     prefix="/v1",
     dependencies=[Depends(verify_api_key)]
+)
+
+
+# Create a separate router for courier webhooks.
+# This router does not require the normal X-API-Key.
+# Instead, courier requests are authenticated using HMAC signatures.
+webhook_router = APIRouter(
+    prefix="/v1/webhooks"
 )
 
 
@@ -232,4 +259,85 @@ async def benchmark_async(
     }
 
 
+# Receive courier webhook events.
+# Verify the signature, validate the payload, and schedule
+# shipment status updates as background tasks.
+@webhook_router.post("/courier", status_code=202)
+async def receive_courier_webhook(
+    request: Request,
+    background_tasks: BackgroundTasks,
+
+    # Read the HMAC signature sent by the courier.
+    x_signature: str | None = Header(
+        default=None,
+        alias="X-Signature"
+    ),
+
+    # Get the same shared repository used by order endpoints.
+    repository: OrderRepository = Depends(get_order_repository)
+):
+    # Read the exact raw request body.
+    # HMAC verification must use these original bytes.
+    raw_body = await request.body()
+
+    # Reject the request if the signature header is missing.
+    if not x_signature:
+        raise HTTPException(
+            status_code=401,
+            detail="Missing webhook signature"
+        )
+
+    # Verify the signature using the configured shared secret.
+    is_valid = verify_webhook_signature(
+        raw_body,
+        x_signature,
+        settings.WEBHOOK_SECRET
+    )
+
+    # Reject the request if its signature is invalid.
+    if not is_valid:
+        raise HTTPException(
+            status_code=401,
+            detail="Invalid webhook signature"
+        )
+
+    # Validate the incoming JSON using the WebhookEvent model.
+    try:
+        event = WebhookEvent.model_validate_json(raw_body)
+
+    except ValidationError as exc:
+        # Convert Pydantic errors into FastAPI validation errors.
+        # This allows the M5 validation handler to format the response.
+        raise RequestValidationError(
+            exc.errors(),
+            body=raw_body
+        ) from exc
+
+    # Check whether this event ID has already been processed.
+    if event.event_id in repository.processed_event_ids:
+        # Return an accepted response without processing it again.
+        return JSONResponse(
+            status_code=202,
+            content={
+                "accepted": True,
+                "duplicate": True
+            }
+        )
+
+    # Schedule the shipment update to run after the response.
+    # The courier does not need to wait for the update to finish.
+    background_tasks.add_task(
+        repository.process_webhook_event,
+        event
+    )
+
+    # Immediately acknowledge that the webhook was accepted.
+    return {
+        "accepted": True
+    }
+
+
 app.include_router(router)
+
+# Register the courier webhook routes.
+app.include_router(webhook_router)
