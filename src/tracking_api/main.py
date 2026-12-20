@@ -170,7 +170,7 @@ async def get_order_tracking(
 async def benchmark_sync(order_id: str):
     start_time = time.perf_counter()
 
-    url = f"http://127.0.0.1:9000/swiftkart/tracking/{order_id}"
+    url = f"http://127.0.0.1:9000/bluepost/tracking/{order_id}"
 
     courier_response = requests.get(url, timeout=5)
     courier_response.raise_for_status()
@@ -189,7 +189,7 @@ async def benchmark_sync(order_id: str):
 async def benchmark_thread(order_id: str):
     start_time = time.perf_counter()
 
-    url = f"http://127.0.0.1:9000/swiftkart/tracking/{order_id}"
+    url = f"http://127.0.0.1:9000/bluepost/tracking/{order_id}"
 
     courier_response = await asyncio.to_thread(
         requests.get,
@@ -216,7 +216,7 @@ async def benchmark_async(
 ):
     start_time = time.perf_counter()
 
-    url = f"http://127.0.0.1:9000/swiftkart/tracking/{order_id}"
+    url = f"http://127.0.0.1:9000/bluepost/tracking/{order_id}"
 
     client = request.app.state.http_client
 

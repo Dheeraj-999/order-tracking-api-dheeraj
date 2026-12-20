@@ -1,5 +1,3 @@
-
-import os
 import random
 import asyncio
 
@@ -7,18 +5,21 @@ from fastapi import FastAPI, HTTPException
 
 app = FastAPI(title="Fake Courier Server")
 
-COURIER_DELAY = float(
-    os.getenv("COURIER_DELAY_SECONDS", "0.6")
-)
-
-FAILURE_RATE = float(
-    os.getenv("COURIER_FAILURE_RATE", "0.0")
-)
+FAILURE_RATE = 0.0
 
 COURIERS = {
-    "swiftkart": "IN_TRANSIT",
-    "dashline": "OUT_FOR_DELIVERY",
-    "bluepost": "DELIVERED"
+    "swiftkart": {
+        "status": "IN_TRANSIT",
+        "delay": 0.6
+    },
+    "dashline": {
+        "status": "OUT_FOR_DELIVERY",
+        "delay": 2.5
+    },
+    "bluepost": {
+        "status": "DELIVERED",
+        "delay": 1.0
+    }
 }
 
 
@@ -36,7 +37,9 @@ async def get_tracking(courier: str, order_id: str):
             detail="Courier not found"
         )
 
-    await asyncio.sleep(COURIER_DELAY)
+    courier_data = COURIERS[courier]
+
+    await asyncio.sleep(courier_data["delay"])
 
     if random.random() < FAILURE_RATE:
         raise HTTPException(
@@ -47,6 +50,6 @@ async def get_tracking(courier: str, order_id: str):
     return {
         "courier": courier,
         "order_id": order_id,
-        "status": COURIERS[courier],
-        "delay": COURIER_DELAY
+        "status": courier_data["status"],
+        "delay": courier_data["delay"]
     }

@@ -23,7 +23,7 @@ COURIERS = {
 async def mock_courier_api(request: httpx.Request):
     """Simulate external courier API responses."""
 
-    courier = request.url.host
+    courier =  request.url.path.split("/")[1]
     courier_data = COURIERS[courier]
 
     await asyncio.sleep(courier_data["delay"])
