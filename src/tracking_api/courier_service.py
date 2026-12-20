@@ -14,7 +14,7 @@ COURIERS = {
         "status": "OUT_FOR_DELIVERY"
     },
     "bluepost": {
-        "delay": 2.5,
+        "delay": 2.6,
         "status": "DELIVERED"
     }
 }
@@ -69,6 +69,7 @@ async def get_all_courier_tracking(
         for courier in COURIERS
     ]
 
+#the actual concurrent execution is coordinated.
     responses = await asyncio.gather(
         *tasks,
         return_exceptions=True
